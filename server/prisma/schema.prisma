@@ -1,0 +1,37 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id         String  @id @default(uuid())
+  suiAddress String  @unique
+  zkLoginID  String  @unique
+  createdAt  DateTime @default(now())
+}
+
+model Fundraising {
+  id          String  @id @default(uuid())
+  title       String
+  organizerId String
+  goal        Int
+  raised      Int     @default(0)
+  contributors Json   @default("[]")
+  createdAt   DateTime @default(now())
+
+  organizer   User @relation(fields: [organizerId], references: [id])
+}
+
+model Vote {
+  id        String  @id @default(uuid())
+  proposalId String
+  userId    String
+  voteType  String
+  createdAt DateTime @default(now())
+
+  voter     User @relation(fields: [userId], references: [id])
+}
