@@ -7,7 +7,7 @@ const router = Router();
 
 
 const providerUrl = 'https://fullnode.mainnet.sui.io'; 
-const packageId = '0x123456789abcdef'; 
+const packageId = '0x123456789abcdefgh'; 
 const moduleName = 'competition_module'; 
 
 const moveContractService = new MoveContractService(providerUrl, packageId, moduleName);
