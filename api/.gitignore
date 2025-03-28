@@ -1,0 +1,5 @@
+dev.db
+dev.db-journal
+competition-contract.json
+*migrations
+*node_modules
