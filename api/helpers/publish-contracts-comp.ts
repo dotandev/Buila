@@ -7,7 +7,7 @@ tx.setGasBudget(500000000);
 
 (async () => {
 	await publishPackage({
-		packagePath: __dirname + '/../../contracts/verify',
+		packagePath: __dirname + '/../../contracts/competitions',
 		network: 'devnet',
 		exportFileName: 'competition-contract',
 	});

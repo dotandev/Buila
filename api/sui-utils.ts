@@ -9,7 +9,7 @@ import { fromBase64 } from '@mysten/sui/utils';
 
 export type Network = 'mainnet' | 'testnet' | 'devnet' | 'localnet';
 
-export const ACTIVE_NETWORK = (process.env.NETWORK as Network) || 'testnet';
+export const ACTIVE_NETWORK = (process.env.NETWORK as Network) || 'devnet';
 
 export const SUI_BIN = `sui`;
 

@@ -1,177 +1,185 @@
-
 #[allow(unused_field, duplicate_alias)]
-module donations::manager;
+module donations::donations;
 
-use sui::{object, transfer};
+use sui::{object, transfer, balance};
 use sui::event;
 use sui::tx_context::TxContext;
 
-public struct Competition has key, store {
+public struct DonationRequest has key, store {
     id: UID,
-    competition_id: ID,
-    organizer: address,
-    metadata: vector<u8>,  // JSON or other encoded metadata
-    max_participants: u64,
-    prize_distribution: vector<u64>,  // Prize structure (1st place, 2nd place, etc.)
-    participants: vector<address>,
-    winners: vector<address>,
-    prize_pool: u64,
-    is_open: bool,
+    request_id: ID,
+    organization: address,
+    metadata: vector<u8>,  // JSON metadata describing the donation purpose
+    target_amount: u64,
+    vault: Vault,  // The capital vault holding funds
+    donors: vector<address>,
+    votes: vector<address>,
+    is_funded: bool,
 }
 
-public struct Winner has key, store {
+public struct Vault has key, store {
     id: UID,
+    balance: u64,
     address: address,
-    position: u64,
 }
 
-public struct Prize has key, store {
-    id: UID,
+public struct DonationRequestCreated has copy, drop {
+    request_id: ID,
+    organization: address,
+    target_amount: u64,
+}
+
+public struct DonationReceived has copy, drop {
+    request_id: ID,
+    donor: address,
     amount: u64,
-    position: u64,
 }
 
-#[allow(unused_field)]
-const EMaxParticipantsReached: u64 = 1;
-const EAlreadyRegistered: u64 = 2;
-const ECompetitionClosed: u64 = 3;
-const ENotOrganizer: u64 = 4;
-// const EInvalidWinnerCount: u64 = 5;
-const EPrizeDistributionMismatch: u64 = 6;
-const EWinnerNotSet: u64 = 7;
-
-public struct CompetitionCreated has copy, drop  {
-    competition_id: ID,
-    organizer: address,
-    max_participants: u64,
-    prize_pool: u64,
-    prize_distribution: vector<u64>,
+public struct VoteCast has copy, drop {
+    request_id: ID,
+    voter: address,
 }
 
-public struct ParticipantRegistered has copy, drop {
-    competition_id: ID,
-    participant: address,
+public struct FundsReleased has copy, drop {
+    request_id: ID,
+    total_amount: u64,
 }
 
-public struct WinnersDeclared has copy, drop {
-    competition_id: ID,
-    winners: vector<address>,
-}
+/// Errors
+const ENotOrganization: u64 = 1;
+const EAlreadyVoted: u64 = 2;
+const EInsufficientFunds: u64 = 3;
+const ENotEnoughVotes: u64 = 4;
 
-public struct PrizesDistributed has copy, drop {
-    competition_id: ID,
-    winners: vector<address>,
-}
-
-public fun create_competition(
+public fun create_donation_request(
     metadata: vector<u8>,
-    max_participants: u64,
-    prize_distribution: vector<u64>,
+    target_amount: u64,
     ctx: &mut TxContext
-): Competition {
-    let organizer = ctx.sender();
-    let total_prizes = vector::fold!(prize_distribution, 0, |acc, prize| acc + prize);
+): DonationRequest {
+    let organization = ctx.sender();
 
-    let competition = Competition {
+    let vault = Vault {
         id: object::new(ctx),
-        organizer,
-        competition_id: object::id_from_address(ctx.fresh_object_address()),
+        balance: 0,
+        address: ctx.fresh_object_address(),
+    };
+
+    let donation_request = DonationRequest {
+        id: object::new(ctx),
+        request_id: object::id_from_address(ctx.fresh_object_address()),
+        organization,
         metadata,
-        max_participants,
-        prize_distribution,
-        participants: vector::empty(),
-        winners: vector::empty(),
-        prize_pool: 0,
-        is_open: true,
+        target_amount,
+        vault,
+        donors: vector::empty(),
+        votes: vector::empty(),
+        is_funded: false,
     };
 
-    event::emit(CompetitionCreated {
-        competition_id: competition.competition_id,
-        organizer,
-        max_participants,
-        prize_pool: total_prizes,
-        prize_distribution
+    event::emit(DonationRequestCreated {
+        request_id: donation_request.request_id,
+        organization,
+        target_amount,
     });
 
-    competition
+    donation_request
 }
 
-public fun register(competition: &mut Competition, ctx: &mut TxContext) {
-    assert!(competition.is_open, ECompetitionClosed);
-    assert!(vector::length(&competition.participants) < competition.max_participants, EMaxParticipantsReached);
+public fun donate(donation_request: &mut DonationRequest, amount: u64, ctx: &mut TxContext) {
+    let donor = ctx.sender();
+    
+    donation_request.vault.balance = donation_request.vault.balance + amount;
+    
+    vector::push_back(&mut donation_request.donors, donor);
 
-    let participant = ctx.sender();
-    assert!(vector::contains(&competition.participants, &participant) == false, EAlreadyRegistered);
-
-    vector::push_back(&mut competition.participants, participant);
-    competition.prize_pool = competition.prize_pool;
-
-    event::emit(ParticipantRegistered {
-        competition_id: competition.competition_id,
-        participant,
+    event::emit(DonationReceived {
+        request_id: donation_request.request_id,
+        donor,
+        amount,
     });
 }
 
-public fun set_winners(competition: &mut Competition, winners: vector<address>, ctx: &mut TxContext) {
-    assert!(competition.organizer == ctx.sender(), ENotOrganizer);
-    assert!(vector::length(&winners) == vector::length(&competition.prize_distribution), EPrizeDistributionMismatch);
+public fun vote_to_release(donation_request: &mut DonationRequest, ctx: &mut TxContext) {
+    let voter = ctx.sender();
 
-    while (!vector::is_empty(&competition.winners)) {
-        let _ = vector::pop_back(&mut competition.winners);
-    };
+    // Ensure donor is not voting multiple times
+    assert!(vector::contains(&donation_request.votes, &voter) == false, EAlreadyVoted);
+    
+    vector::push_back(&mut donation_request.votes, voter);
 
-    let mut i = 0;
-    while (i < vector::length(&winners)) {
-        let winner_address = *vector::borrow(&winners, i);
-        
-        let winner_obj = Winner {
-            id: object::new(ctx),
-            address: winner_address,
-            position: i,
-        };
-
-        vector::push_back(&mut competition.winners, winner_address);
-        transfer::public_share_object(winner_obj);
-
-        i = i + 1;
-    };
-
-    event::emit(WinnersDeclared {
-        competition_id: competition.competition_id,
-        winners: competition.winners,
+    event::emit(VoteCast {
+        request_id: donation_request.request_id,
+        voter,
     });
 
-    distribute_prizes(competition, ctx);
-}
+    // Check if enough votes to release funds (e.g., 70% of donors)
+    let donor_count = vector::length(&donation_request.donors);
+    let vote_count = vector::length(&donation_request.votes);
 
-
-
-public fun distribute_prizes(competition: &mut Competition, ctx: &mut TxContext) {
-    assert!(
-        vector::length(&competition.winners) == vector::length(&competition.prize_distribution),
-        EWinnerNotSet
-    );
-
-    let mut i = 0;
-    while (i < vector::length(&competition.winners)) {
-        let winner = *vector::borrow(&competition.winners, i);
-        let prize = *vector::borrow(&competition.prize_distribution, i);
-
-        let winner_obj = Winner {
-            id: object::new(ctx),
-            address: winner,
-            position: i,
-        };
-
-        let prize_obj = Prize {
-            id: object::new(ctx),
-            amount: prize,
-            position: i,
-        };
-
-        transfer::public_share_object(winner_obj);
-        transfer::public_share_object(prize_obj);
-
-        i = i + 1;
+    if (donor_count > 0 && (vote_count * 100 / donor_count) >= 70) {
+        release_funds(donation_request);
     }
+}
+
+/// Release funds to the organization if enough votes are collected
+public fun release_funds(donation_request: &mut DonationRequest) {
+    assert!(donation_request.vault.balance > 0, EInsufficientFunds);
+    assert!(donation_request.is_funded == false, ENotEnoughVotes);
+
+    let total_amount = donation_request.vault.balance;
+
+    donation_request.is_funded = true;
+    donation_request.vault.balance = 0;
+
+    event::emit(FundsReleased {
+        request_id: donation_request.request_id,
+        total_amount,
+    });
+
+    transfer::public_transfer(donation_request.organization, total_amount);
+}
+
+
+public fun get_donation_request(request_id: ID, ctx: &mut TxContext): DonationRequest {
+    let donation_request = object::get(request_id);
+    assert!(donation_request.is_some(), ENotOrganization);
+    donation_request.unwrap()
+}
+
+public fun get_vault(vault_id: UID, ctx: &mut TxContext): Vault {
+    let vault = object::get(vault_id);
+    assert!(vault.is_some(), ENotOrganization);
+    vault.unwrap()
+}
+
+public fun get_donors(donation_request: &DonationRequest): vector<address> {
+    donation_request.donors
+}
+
+public fun get_votes(donation_request: &DonationRequest): vector<address> {
+    donation_request.votes
+}
+
+public fun get_balance(vault: &Vault): u64 {
+    vault.balance
+}
+
+public fun get_organization(donation_request: &DonationRequest): address {
+    donation_request.organization
+}
+
+public fun get_target_amount(donation_request: &DonationRequest): u64 {
+    donation_request.target_amount
+}
+
+public fun get_metadata(donation_request: &DonationRequest): vector<u8> {
+    donation_request.metadata
+}
+
+public fun get_request_id(donation_request: &DonationRequest): ID {
+    donation_request.request_id
+}
+
+public fun get_vault_address(vault: &Vault): address {
+    vault.address
 }

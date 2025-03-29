@@ -1,6 +1,6 @@
 
 #[allow(unused_field, duplicate_alias)]
-module competitions::manager;
+module competitions::competitions;
 
 use sui::{object, transfer};
 use sui::event;
@@ -68,7 +68,7 @@ public fun create_competition(
     max_participants: u64,
     prize_distribution: vector<u64>,
     ctx: &mut TxContext
-): Competition {
+) {
     let organizer = ctx.sender();
     let total_prizes = vector::fold!(prize_distribution, 0, |acc, prize| acc + prize);
 
@@ -93,8 +93,27 @@ public fun create_competition(
         prize_distribution
     });
 
-    competition
+    // Transfer the competition object to the organizer
+    transfer::public_share_object(competition);
 }
+
+// public fun get_competitions(ctx: &mut TxContext): Competition {
+//     let competitions = vector::empty<Competition>();
+//     let competition = Competition {
+//         id: object::new(ctx),
+//         organizer: ctx.sender(),
+//         competition_id: object::id_from_address(ctx.fresh_object_address()),
+//         metadata: vector::empty(),
+//         max_participants: 0,
+//         prize_distribution: vector::empty(),
+//         participants: vector::empty(),
+//         winners: vector::empty(),
+//         prize_pool: 0,
+//         is_open: true,
+//     };
+
+//     vector::push_back(&mut competitions, competition)
+// }
 
 public fun register(competition: &mut Competition, ctx: &mut TxContext) {
     assert!(competition.is_open, ECompetitionClosed);
