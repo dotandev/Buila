@@ -5,11 +5,11 @@ export class AuthMiddleware {
 		const token = req.headers.authorization;
 		if (!token) {
 			res.status(401).json({ error: 'Unauthorized' });
-			return; // ✅ Ensure function exits
+			return; 
 		}
 		if (token !== 'Bearer ' + process.env.API_KEY) {
 			res.status(403).json({ error: 'Forbidden' });
-			return; // ✅ Ensure function exits
+			return; 
 		}
 		next();
 	}

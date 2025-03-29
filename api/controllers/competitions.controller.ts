@@ -7,7 +7,6 @@ import {
     WhereParam,
     WhereParamTypes,
 } from '../utils/api-queries';
-import { Competition, Participant, Prisma } from '@prisma/client';
 
 export class CompetitionController {
     public async getAllCompetitions(req: Request, res: Response) {
@@ -16,12 +15,13 @@ export class CompetitionController {
             { key: 'swapped', type: WhereParamTypes.BOOLEAN },
             { key: 'recipient', type: WhereParamTypes.STRING },
             { key: 'sender', type: WhereParamTypes.STRING },
+            { key: 'organizer', type: WhereParamTypes.STRING },
         ];
 
         try {
             const competitions = await prisma.competition.findMany({
                 include: { participants: true, winners: true },
-                take: 10, // Example pagination value
+                take: 10,
                 orderBy: { id: 'asc' },
                 cursor: req.query.cursor
                     ? {
@@ -63,7 +63,6 @@ export class CompetitionController {
         const { metadata, max_participants, prize_distribution } = req.body;
 
         try {
-            // Validate that the sum of prize_distribution is 100
             const total_prizes = prize_distribution.reduce((sum: number, prize: number) => sum + prize, 0);
             if (total_prizes !== 100) {
                  res.status(400).json({ error: "Total prize distribution must sum to 100%" });
@@ -71,7 +70,7 @@ export class CompetitionController {
 
             const newCompetition = await prisma.competition.create({
                 data: {
-                    competition_id: uuidv4(),  // Generate a unique competition_id
+                    competition_id: uuidv4(),  
                     metadata,
                     max_participants,
                     prize_distribution,
@@ -123,7 +122,7 @@ export class CompetitionController {
                 where: { id: competitionId },
                 data: {
                     participants: {
-                        connect: { id: participant }, // ✅ Corrected
+                        connect: { id: participant },
                     },
                 },
             });
