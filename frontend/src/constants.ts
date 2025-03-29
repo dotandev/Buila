@@ -1,12 +1,13 @@
 // Copyright (c) Mysten Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { p } from "framer-motion/client";
+
 // You can choose a different env (e.g. using a .env file, or a predefined list)
 /** @ts-ignore */
 
-import competitionContract from "../../api/competition-contract.json";
-// import escrowContract from "../../api/competition-contract.json";
 // import competitionContract from "../../api/competition-contract.json";
+
 
 export enum QueryKey {
   Locked = "locked",
@@ -14,6 +15,10 @@ export enum QueryKey {
   Competition = "competition",
   GetOwnedObjects = "getOwnedObjects",
 }
+
+const competitionContract = process.env.MY_JSON as unknown as {
+  packageId: string;
+};
 
 export const CONSTANTS = {
   competitionContract: {
